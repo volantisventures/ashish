@@ -24,16 +24,13 @@ stages:
             backendAzureRmStorageAccountName: 'ashishbackendstg'
             backendAzureRmContainerName: 'ashishcont1'
             backendAzureRmKey: 'terraform.tfstate'
-        - task: DownloadSecureFile@1
+            
+        - task: TerraformTask@5
+          displayName: terraform validate
           inputs:
-            secureFile: 'terraform.tfvars'
-
-        # - task: TerraformTask@5
-        #   displayName: terraform validate
-        #   inputs:
-        #     provider: 'azurerm'
-        #     command: 'validate'
-        #     workingDirectory: '$(System.DefaultWorkingDirectory)/env/dev'
+            provider: 'azurerm'
+            command: 'validate'
+            workingDirectory: '$(System.DefaultWorkingDirectory)/env/dev'
 
         - task: TerraformTask@5
           displayName: terraform fmt
@@ -51,5 +48,51 @@ stages:
             provider: 'azurerm'
             command: 'plan'
             workingDirectory: '$(System.DefaultWorkingDirectory)/env/dev'
-            commandOptions: '-var-file="$(tfvarsFile.secureFilePath)"'
+            environmentServiceNameAzureRM: 'ashish_infra_service_connection'
+
+  - stage: Scanning
+    displayName: Scanning Stage
+    jobs:
+      - job: Scanningjob
+        displayName: Scanning job
+        steps:
+        - task: tfsec@1
+          displayName: tfsec
+          continueOnError: true
+          inputs:
+            version: 'v1.26.0'
+            workingDirectory: '$(System.DefaultWorkingDirectory)/env/dev'
+            publishTestResults: true
+          
+        - task: PowerShell@2
+          displayName: tflint
+          continueOnError: true
+          inputs:
+            targetType: 'inline'
+            script: 'tflint'
+            workingDirectory: '$(System.DefaultWorkingDirectory)/env/dev'
+
+  - stage: apply
+    displayName: infra deploy
+    jobs:
+      - job: terraorminit
+        steps:
+        - task: TerraformTask@5
+          displayName: terraform init
+          inputs:
+            provider: 'azurerm'
+            command: 'init'
+            workingDirectory: '$(System.DefaultWorkingDirectory)/env/dev'
+            backendServiceArm: 'ashish_infra_service_connection'
+            backendAzureRmResourceGroupName: 'ashish-backendrg'
+            backendAzureRmStorageAccountName: 'ashishbackendstg'
+            backendAzureRmContainerName: 'ashishcont1'
+            backendAzureRmKey: 'terraform.tfstate'
+        
+        - task: TerraformTask@5
+          inputs:
+            provider: 'azurerm'
+            command: 'apply'
+            workingDirectory: '$(System.DefaultWorkingDirectory)/env/dev'
+            commandOptions: '-auto-approve'
             environmentServiceNameAzureRM: 'ashish_infra_service_connection'
