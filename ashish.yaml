@@ -1,0 +1,55 @@
+trigger:
+ branches:
+   include:
+   - main
+   
+pool: ashish_infra_agent_pool
+
+stages:
+  - stage: build
+    jobs:
+      - job: installjob
+        steps:
+        - task: TerraformInstaller@1
+          inputs:
+            terraformVersion: 'latest'
+        - task: TerraformTask@5
+          displayName: terraform init
+          inputs:
+            provider: 'azurerm'
+            command: 'init'
+            workingDirectory: '$(System.DefaultWorkingDirectory)/env/dev'
+            backendServiceArm: 'ashish_infra_service_connection'
+            backendAzureRmResourceGroupName: 'ashish-backendrg'
+            backendAzureRmStorageAccountName: 'ashishbackendstg'
+            backendAzureRmContainerName: 'ashishcont1'
+            backendAzureRmKey: 'terraform.tfstate'
+        - task: DownloadSecureFile@1
+          inputs:
+            secureFile: 'terraform.tfvars'
+
+        # - task: TerraformTask@5
+        #   displayName: terraform validate
+        #   inputs:
+        #     provider: 'azurerm'
+        #     command: 'validate'
+        #     workingDirectory: '$(System.DefaultWorkingDirectory)/env/dev'
+
+        - task: TerraformTask@5
+          displayName: terraform fmt
+          inputs:
+            provider: 'azurerm'
+            command: 'custom'
+            workingDirectory: '$(System.DefaultWorkingDirectory)/env/dev'
+            outputTo: 'console'
+            customCommand: 'fmt'
+            environmentServiceNameAzureRM: 'ashish_infra_service_connection'
+
+        - task: TerraformTask@5
+          displayName: terraform plan
+          inputs:
+            provider: 'azurerm'
+            command: 'plan'
+            workingDirectory: '$(System.DefaultWorkingDirectory)/env/dev'
+            commandOptions: '-var-file="$(tfvarsFile.secureFilePath)"'
+            environmentServiceNameAzureRM: 'ashish_infra_service_connection'
